@@ -1,0 +1,2082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NSE All-Stock Tactical Engine — Weekend Edition v3 (9-Book Audit)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #080d1a; color: #e2e8f0; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; }
+    .badge-leading { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.38); }
+    .badge-improving { background: rgba(59,130,246,0.16); color: #60a5fa; border: 1px solid rgba(59,130,246,0.38); }
+    .badge-weakening { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.38); }
+    .badge-lagging { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.38); }
+    .badge-neutral { background: rgba(148,163,184,0.15); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.3); }
+    tr.stock-row:hover { background: rgba(56,189,248,0.08); cursor: pointer; }
+    .tab-active { background: #0284c7; color: #ffffff; border-color: #38bdf8; }
+    .tab-inactive { background: #111827; color: #94a3b8; border-color: #1f2937; }
+  </style>
+</head>
+<body class="min-h-screen p-3 sm:p-6">
+  <div class="max-w-[1400px] mx-auto space-y-5">
+
+    <!-- Top Header & Howard Marks Cycle Pendulum -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div class="card p-5 lg:col-span-7 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40">WEEKEND EDITION v3</span>
+            <span id="updatedBadge" class="text-xs text-slate-400">Loading latest Friday scan...</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-bold text-white tracking-tight mt-2">
+            NSE All-Stock Tactical Value &amp; Sector Rotation Engine
+          </h1>
+          <p class="text-slate-400 text-xs sm:text-sm mt-1">
+            Full 9-Book Quantitative Audit (2-Stage FCFF DCF · McKinsey ROIC−WACC · Graham Number · Lynch PEGY · Forensic Accruals) + Z-Score Weekly RRG
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 mt-4">
+          <button id="tabBtnScanner" onclick="switchTab('scanner')" class="px-4 py-2 rounded-lg text-sm font-semibold border transition tab-active">
+            1. Weekend Opportunity Scanner
+          </button>
+          <button id="tabBtnHoldings" onclick="switchTab('holdings')" class="px-4 py-2 rounded-lg text-sm font-semibold border transition tab-inactive">
+            2. My Holdings (Hold vs. Exit Monitor) <span id="holdingsCountBadge" class="ml-1 px-1.5 py-0.5 text-xs rounded bg-slate-800 text-sky-300">0</span>
+          </button>
+          <button onclick="exportShortlistCSV()" class="ml-auto px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+            Export ★ Shortlist CSV (<span id="shortlistCount">0</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Howard Marks Market-Cycle Pendulum -->
+      <div class="card p-4 lg:col-span-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Howard Marks Market-Cycle Pendulum</div>
+            <div id="cycleRegimeLabel" class="text-base font-bold text-emerald-300 mt-0.5">Balanced / Mid-Cycle</div>
+          </div>
+          <div class="text-right">
+            <div class="text-2xl font-extrabold text-white"><span id="pendulumVal">5.1</span><span class="text-xs text-slate-400">/10</span></div>
+            <div class="text-[11px] text-slate-400">Max Stock Cap: <b id="maxCapBadge" class="text-sky-300">15%</b></div>
+          </div>
+        </div>
+
+        <div class="my-2">
+          <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+            <span>1.0 Extreme Fear</span>
+            <span>5.0 Balanced</span>
+            <span>10.0 Euphoria</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-gradient-to-r from-emerald-500 via-sky-400 to-rose-500 relative">
+            <div id="pendulumMarker" class="w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-900 shadow absolute -top-0.5" style="left: 46%;"></div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1 border-t border-slate-800">
+          <span id="macroAnchors">Nifty P/E: 20.59x · vs 200-DMA: +3.4% · 10Y G-Sec: 7.25%</span>
+          <label class="flex items-center gap-1.5 text-slate-300">
+            <span>Stress-Test:</span>
+            <input id="cycleSlider" type="range" min="1" max="10" step="0.5" value="5.1" oninput="onCycleSliderChange(this.value)" class="w-20 accent-sky-400" />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Seed Banner (only visible until first live GitHub Action overwrites seed string) -->
+    <div id="seedBanner" class="hidden p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-200 text-xs sm:text-sm">
+      <b>Initial v3 Seed Baseline Loaded:</b> Once uploaded to GitHub, open the <b>Actions</b> tab → <b>Weekly NSE All-Stock Tactical Scan (v3)</b> → click <b>Run workflow</b> to scan all ~2,250+ active NSE stocks live. Thereafter it runs automatically every <b>Friday at 6:00 PM IST</b>.
+    </div>
+
+    <!-- ==================== TAB 1: WEEKEND SCANNER ==================== -->
+    <div id="tabScanner" class="space-y-5">
+      <!-- 4-Card Funnel Stats -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="card p-4">
+          <div class="text-xs text-slate-400 uppercase">NSE EQ Universe Scanned</div>
+          <div id="statTotal" class="text-2xl font-bold text-white mt-1">—</div>
+          <div id="statLiquidSub" class="text-[11px] text-slate-400 mt-0.5">Liquid (≥₹1 Cr/day): —</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-slate-400 uppercase">Dual-Track Deep Audited</div>
+          <div id="statDeep" class="text-2xl font-bold text-sky-400 mt-1">—</div>
+          <div id="statTracksSub" class="text-[11px] text-slate-400 mt-0.5">Track A Mom + Track B Turnaround</div>
+        </div>
+        <div class="card p-4 cursor-pointer hover:border-emerald-500/50" onclick="quickFilterVerdict('Strong Setup')">
+          <div class="text-xs text-slate-400 uppercase">Strong Buy Setups (Top 15 Zone)</div>
+          <div id="statStrong" class="text-2xl font-bold text-emerald-400 mt-1">—</div>
+          <div class="text-[11px] text-emerald-400/80 mt-0.5">Score ≥ 74 · R:R ≥ 2.0x · Zero Vetoes</div>
+        </div>
+        <div class="card p-4 cursor-pointer hover:border-indigo-500/50" onclick="quickFilterTrack('Track B: Value Turnaround')">
+          <div class="text-xs text-slate-400 uppercase">Contrarian Turnarounds</div>
+          <div id="statTurnarounds" class="text-2xl font-bold text-indigo-400 mt-1">—</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Pulled back -14% to -45%, reclaiming 20-DMA</div>
+        </div>
+      </div>
+
+      <!-- Z-Score Weekly Sector Rotation RRG -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="card p-4 lg:col-span-7">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h2 class="text-base font-semibold text-white">Weekly Z-Score Sector Rotation Map (JdK RRG vs Nifty 50)</h2>
+              <p class="text-xs text-slate-400">Volatility-normalized weekly relative strength &amp; momentum across 12 Nifty sectors (Private vs PSU Bank split).</p>
+            </div>
+            <button onclick="resetFilters()" class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Reset Filters</button>
+          </div>
+          <svg id="rrgSvg" viewBox="0 0 640 340" class="w-full h-auto rounded-lg bg-slate-950 border border-slate-800"></svg>
+        </div>
+
+        <div class="card p-4 lg:col-span-5 flex flex-col">
+          <h2 class="text-base font-semibold text-white mb-2">12-Sector Tailwind Rankings (Click to Filter)</h2>
+          <div id="sectorList" class="space-y-2 overflow-y-auto max-h-[320px] pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="card p-3.5 flex flex-wrap items-center gap-2.5">
+        <input id="searchInput" type="text" placeholder="Search symbol, company, or industry..."
+          class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs sm:text-sm text-white flex-1 min-w-[190px]" />
+        <select id="verdictFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm text-white">
+          <option value="ALL">All Verdicts</option>
+          <option value="Strong Setup">Strong Setup (74+ Clean)</option>
+          <option value="Accumulate">Accumulate (62+)</option>
+          <option value="Watchlist">Watchlist (50+)</option>
+          <option value="Caution / Trap">Caution / Trap</option>
+          <option value="SHORTLIST">★ My Shortlist Only</option>
+        </select>
+        <select id="trackFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm text-white">
+          <option value="ALL">Both Tracks (A + B)</option>
+          <option value="Track A: Momentum Leader">Track A: Momentum Leaders</option>
+          <option value="Track B: Value Turnaround">Track B: Value Turnarounds</option>
+        </select>
+        <select id="sectorFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm text-white">
+          <option value="ALL">All 12 Sectors</option>
+        </select>
+        <select id="capFilter" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm text-white">
+          <option value="ALL">All Market Caps</option>
+          <option value="Large Cap">Large Cap</option>
+          <option value="Mid Cap">Mid Cap</option>
+          <option value="Small Cap">Small Cap</option>
+        </select>
+      </div>
+
+      <!-- Ranked NSE Stocks Table -->
+      <div class="card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-900/95 text-[11px] uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-3 px-3">Rank / WoW</th>
+                <th class="py-3 px-3">Stock &amp; Track</th>
+                <th class="py-3 px-3">Sector &amp; RRG</th>
+                <th class="py-3 px-3 text-right">CMP / 3M RS</th>
+                <th class="py-3 px-3 text-right">Valuation (DCF / PEGY)</th>
+                <th class="py-3 px-3 text-right">Quality (ROIC−WACC)</th>
+                <th class="py-3 px-3 text-right">Est. Upside &amp; Timeline</th>
+                <th class="py-3 px-3 text-center">9-Book Score</th>
+                <th class="py-3 px-3">Verdict &amp; Actions</th>
+              </tr>
+            </thead>
+            <tbody id="stocksBody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 2: MY HOLDINGS MONITOR ==================== -->
+    <div id="tabHoldings" class="hidden space-y-5">
+      <!-- Weekend Rank Buffer Rulebook -->
+      <div class="card p-4 bg-slate-900/70">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-white">Weekend Hold vs. Exit Rulebook (Anti-Churn Guardrail)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+              <b>Buy Zone:</b> Top 15 Strong Setups · <b>Hold Zone:</b> Stay invested while Rank ≤ 40, Score ≥ 55 &amp; above Stop · <b>Exit Monday:</b> Stop breached, Score &lt; 55, Sector turns Lagging, or Hard Forensic Veto.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="exportHoldingsJSON()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Export Backup JSON</button>
+            <label class="px-3 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+              Import JSON <input type="file" accept=".json" class="hidden" onchange="importHoldingsJSON(event)" />
+            </label>
+            <button onclick="resetDemoHoldings()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700">Reset Demo Positions</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Morgan Housel Sector Concentration Guardrail Banner -->
+      <div id="concentrationAlert" class="hidden p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs sm:text-sm"></div>
+
+      <!-- Portfolio Summary Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="holdingsSummary"></div>
+
+      <!-- Add Position Form -->
+      <div class="card p-4">
+        <div class="text-xs font-semibold uppercase text-slate-400 mb-2.5">Log New / Existing Position</div>
+        <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs">
+          <input id="hSym" type="text" placeholder="NSE Symbol (e.g. LUPIN)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white uppercase" />
+          <input id="hPrice" type="number" step="0.05" placeholder="Buy Price (₹)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+          <input id="hQty" type="number" placeholder="Qty" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+          <input id="hDate" type="date" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+          <input id="hStop" type="number" step="0.05" placeholder="Stop Price (₹)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+          <button onclick="addHoldingManual()" class="bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-lg px-3 py-2">+ Add Holding</button>
+        </div>
+      </div>
+
+      <!-- Holdings Table -->
+      <div class="card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-900/95 text-[11px] uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="py-3 px-3">Stock &amp; Sector</th>
+                <th class="py-3 px-3 text-right">Buy / CMP (₹)</th>
+                <th class="py-3 px-3 text-right">Stop / Target</th>
+                <th class="py-3 px-3 text-right">Gross P&amp;L</th>
+                <th class="py-3 px-3 text-right">Net After Friction &amp; Tax*</th>
+                <th class="py-3 px-3 text-center">Live Rank &amp; Score</th>
+                <th class="py-3 px-3">Weekend Action Signal</th>
+                <th class="py-3 px-3 text-right">Remove</th>
+              </tr>
+            </thead>
+            <tbody id="holdingsBody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400">
+        *Tax &amp; Friction Note: Deducts ~0.30% round-trip delivery friction first. Applies 20.8% STCG (≤365d) or 13.0% LTCG (&gt;365d, base rate excluding high-income surcharge) strictly on positive gains; losses show ₹0 tax. Note that the ₹1.25 lakh annual LTCG exemption applies once across your total annual equity gains.
+      </p>
+    </div>
+
+    <p class="text-xs text-slate-500 text-center pb-4">
+      Quantitative screening &amp; portfolio decision-support tool built on public NSE/Yahoo data for personal research. Not SEBI-registered investment advice. Verify emergency cash reserves before deploying risk capital.
+    </p>
+  </div>
+
+  <!-- 9-Book Quantitative Audit Modal -->
+  <div id="detailModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
+    <div class="card max-w-3xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-4 relative border-slate-700">
+      <button onclick="closeModal()" class="absolute top-3.5 right-4 text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <script>
+    const SEED_DATA = {
+  "version": "3.0",
+  "updated_at_ist": "26 Dec 2026, 06:00 PM IST (Seed Baseline \u2014 Trigger GitHub Action for Full 2,250+ NSE Live Scan)",
+  "cycle": {
+    "pendulum_score": 5.1,
+    "regime_label": "Balanced / Mid-Cycle",
+    "nifty_pe": 20.59,
+    "nifty_pb": 3.1,
+    "nifty_vs_200dma_pct": 3.4,
+    "rf_10y_gsec_pct": 7.25,
+    "erp_pct": 6.0,
+    "max_single_stock_pct": 15.0
+  },
+  "benchmark_nifty50": {
+    "ret_1w": 0.85,
+    "ret_1m": 1.92,
+    "ret_3m": 3.45
+  },
+  "stats": {
+    "total_nse_scanned": 2248,
+    "liquid_passed": 942,
+    "track_a_momentum": 160,
+    "track_b_turnaround": 90,
+    "deep_analyzed": 250,
+    "strong_setups": 7
+  },
+  "sectors": [
+    {
+      "name": "Pharma & Healthcare",
+      "ticker": "^CNXPHARMA",
+      "rs_ratio": 101.85,
+      "rs_momentum": 101.42,
+      "z_ratio": 1.85,
+      "z_momentum": 1.42,
+      "quadrant": "Leading",
+      "ret_1m": 4.8,
+      "ret_3m": 16.15,
+      "rel_3m": 12.7
+    },
+    {
+      "name": "Infra & Capital Goods",
+      "ticker": "^CNXINFRA",
+      "rs_ratio": 101.18,
+      "rs_momentum": 100.74,
+      "z_ratio": 1.18,
+      "z_momentum": 0.74,
+      "quadrant": "Leading",
+      "ret_1m": 3.5,
+      "ret_3m": 11.25,
+      "rel_3m": 7.8
+    },
+    {
+      "name": "Financial Services",
+      "ticker": "NIFTY_FIN_SERVICE.NS",
+      "rs_ratio": 100.64,
+      "rs_momentum": 100.52,
+      "z_ratio": 0.64,
+      "z_momentum": 0.52,
+      "quadrant": "Leading",
+      "ret_1m": 2.9,
+      "ret_3m": 8.4,
+      "rel_3m": 4.95
+    },
+    {
+      "name": "Metals & Mining",
+      "ticker": "^CNXMETAL",
+      "rs_ratio": 99.28,
+      "rs_momentum": 101.36,
+      "z_ratio": -0.72,
+      "z_momentum": 1.36,
+      "quadrant": "Improving",
+      "ret_1m": 4.1,
+      "ret_3m": 7.95,
+      "rel_3m": 4.5
+    },
+    {
+      "name": "Auto & Mobility",
+      "ticker": "^CNXAUTO",
+      "rs_ratio": 99.55,
+      "rs_momentum": 100.62,
+      "z_ratio": -0.45,
+      "z_momentum": 0.62,
+      "quadrant": "Improving",
+      "ret_1m": 2.6,
+      "ret_3m": 5.1,
+      "rel_3m": 1.65
+    },
+    {
+      "name": "Private Banking",
+      "ticker": "^NSEBANK",
+      "rs_ratio": 100.22,
+      "rs_momentum": 99.65,
+      "z_ratio": 0.22,
+      "z_momentum": -0.35,
+      "quadrant": "Weakening",
+      "ret_1m": 1.2,
+      "ret_3m": 4.2,
+      "rel_3m": 0.75
+    },
+    {
+      "name": "PSU Bank",
+      "ticker": "^CNXPSUBANK",
+      "rs_ratio": 100.38,
+      "rs_momentum": 98.82,
+      "z_ratio": 0.38,
+      "z_momentum": -1.18,
+      "quadrant": "Weakening",
+      "ret_1m": -1.1,
+      "ret_3m": -1.25,
+      "rel_3m": -4.7
+    },
+    {
+      "name": "Energy & Power",
+      "ticker": "^CNXENERGY",
+      "rs_ratio": 99.15,
+      "rs_momentum": 100.28,
+      "z_ratio": -0.85,
+      "z_momentum": 0.28,
+      "quadrant": "Improving",
+      "ret_1m": 2.2,
+      "ret_3m": 2.6,
+      "rel_3m": -0.85
+    },
+    {
+      "name": "Consumption",
+      "ticker": "^CNXCONSUM",
+      "rs_ratio": 99.6,
+      "rs_momentum": 99.4,
+      "z_ratio": -0.4,
+      "z_momentum": -0.6,
+      "quadrant": "Lagging",
+      "ret_1m": 0.4,
+      "ret_3m": 1.15,
+      "rel_3m": -2.3
+    },
+    {
+      "name": "FMCG",
+      "ticker": "^CNXFMCG",
+      "rs_ratio": 98.92,
+      "rs_momentum": 99.18,
+      "z_ratio": -1.08,
+      "z_momentum": -0.82,
+      "quadrant": "Lagging",
+      "ret_1m": -0.8,
+      "ret_3m": -1.9,
+      "rel_3m": -5.35
+    },
+    {
+      "name": "IT & Technology",
+      "ticker": "^CNXIT",
+      "rs_ratio": 98.45,
+      "rs_momentum": 98.75,
+      "z_ratio": -1.55,
+      "z_momentum": -1.25,
+      "quadrant": "Lagging",
+      "ret_1m": -2.4,
+      "ret_3m": -4.75,
+      "rel_3m": -8.2
+    },
+    {
+      "name": "Realty",
+      "ticker": "^CNXREALTY",
+      "rs_ratio": 98.18,
+      "rs_momentum": 98.54,
+      "z_ratio": -1.82,
+      "z_momentum": -1.46,
+      "quadrant": "Lagging",
+      "ret_1m": -3.1,
+      "ret_3m": -6.1,
+      "rel_3m": -9.55
+    }
+  ],
+  "stocks": [
+    {
+      "symbol": "NATCOPHARM",
+      "ticker": "NATCOPHARM.NS",
+      "name": "Natco Pharma Limited",
+      "track": "Track B: Value Turnaround",
+      "lynch_category": "Turnaround",
+      "lifecycle_stage": "Turnaround / Inflection",
+      "cap_bucket": "Mid Cap",
+      "mcap_cr": 24800,
+      "sector_bucket": "Pharma & Healthcare",
+      "industry_detail": "Specialty Pharmaceuticals",
+      "cmp": 1385.0,
+      "avg_turnover_cr": 92.4,
+      "ret_1w": 4.2,
+      "ret_1m": 7.1,
+      "ret_3m": -4.8,
+      "rs_3m": -8.25,
+      "rs_1m": 5.18,
+      "sma20": 1338.0,
+      "sma50": 1398.0,
+      "above_20dma": true,
+      "above_50dma": false,
+      "atr14": 30.2,
+      "stop_pct": 9.5,
+      "stop_price": 1253.43,
+      "drawdown_6m": -21.4,
+      "ann_vol": 31.2,
+      "vol_ratio": 1.38,
+      "pe": 14.8,
+      "norm_cyclical_pe": null,
+      "pb": 3.45,
+      "ev_ebitda": 10.2,
+      "pegy": 0.65,
+      "div_yield_pct": 0.85,
+      "graham_number": 965.0,
+      "dcf_iv": 1760.0,
+      "mos_pct": 21.3,
+      "roic_pct": 24.2,
+      "wacc_pct": 11.2,
+      "econ_spread_pct": 13.0,
+      "roe_pct": 23.8,
+      "op_margin_pct": 34.2,
+      "d2e": 0.03,
+      "current_ratio": 3.6,
+      "interest_cov": 48.0,
+      "ocf_ni": 1.12,
+      "sloan_accrual_pct": -2.2,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": 32.0,
+      "implied_growth_pct": 7.7,
+      "rev_growth_pct": 19.4,
+      "earn_growth_pct": 26.8,
+      "blended_growth_pct": 22.0,
+      "sector_quadrant": "Leading",
+      "peer_pe": 21.4,
+      "target_price": 1800.5,
+      "est_upside_pct": 30.0,
+      "post_stcg_net_pct": 23.5,
+      "reward_risk": 3.16,
+      "timeline_tag": "4\u20136 Months",
+      "scores": {
+        "sector": 20,
+        "valuation": 25,
+        "quality": 25,
+        "momentum": 20,
+        "risk": 10,
+        "total": 100
+      },
+      "vetoes": [],
+      "news": [
+        {
+          "title": "Natco Pharma rebounds off 6M low on strong export formulation pipeline",
+          "link": "https://news.google.com",
+          "published": "24 Dec 2026",
+          "tag": "catalyst"
+        }
+      ],
+      "catalysts_count": 1,
+      "red_flags_count": 0,
+      "verdict": "Strong Setup",
+      "rank": 1,
+      "prev_rank": null
+    },
+    {
+      "symbol": "LUPIN",
+      "ticker": "LUPIN.NS",
+      "name": "Lupin Limited",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Fast Grower",
+      "lifecycle_stage": "Mature Growth",
+      "cap_bucket": "Large Cap",
+      "mcap_cr": 98150,
+      "sector_bucket": "Pharma & Healthcare",
+      "industry_detail": "Pharmaceuticals",
+      "cmp": 2153.0,
+      "avg_turnover_cr": 285.4,
+      "ret_1w": 2.4,
+      "ret_1m": 5.6,
+      "ret_3m": 13.5,
+      "rs_3m": 10.05,
+      "rs_1m": 3.68,
+      "sma20": 2105.0,
+      "sma50": 2048.0,
+      "above_20dma": true,
+      "above_50dma": true,
+      "atr14": 39.2,
+      "stop_pct": 8.5,
+      "stop_price": 1970.0,
+      "drawdown_6m": -4.2,
+      "ann_vol": 25.8,
+      "vol_ratio": 1.18,
+      "pe": 17.5,
+      "norm_cyclical_pe": null,
+      "pb": 4.85,
+      "ev_ebitda": 11.8,
+      "pegy": 0.61,
+      "div_yield_pct": 0.45,
+      "graham_number": 1490.0,
+      "dcf_iv": 2685.0,
+      "mos_pct": 19.8,
+      "roic_pct": 21.8,
+      "wacc_pct": 11.4,
+      "econ_spread_pct": 10.4,
+      "roe_pct": 24.5,
+      "op_margin_pct": 20.6,
+      "d2e": 0.22,
+      "current_ratio": 2.15,
+      "interest_cov": 14.8,
+      "ocf_ni": 1.15,
+      "sloan_accrual_pct": -2.4,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": 38.0,
+      "implied_growth_pct": 8.3,
+      "rev_growth_pct": 14.2,
+      "earn_growth_pct": 28.4,
+      "blended_growth_pct": 28.0,
+      "sector_quadrant": "Leading",
+      "peer_pe": 21.4,
+      "target_price": 2734.31,
+      "est_upside_pct": 27.0,
+      "post_stcg_net_pct": 21.1,
+      "reward_risk": 3.18,
+      "timeline_tag": "2\u20134 Months",
+      "scores": {
+        "sector": 20,
+        "valuation": 22,
+        "quality": 25,
+        "momentum": 18,
+        "risk": 10,
+        "total": 95
+      },
+      "vetoes": [],
+      "news": [
+        {
+          "title": "Lupin receives USFDA tentative approval for respiratory inhalation therapy",
+          "link": "https://news.google.com",
+          "published": "24 Dec 2026",
+          "tag": "catalyst"
+        }
+      ],
+      "catalysts_count": 1,
+      "red_flags_count": 0,
+      "verdict": "Strong Setup",
+      "rank": 2,
+      "prev_rank": 2
+    },
+    {
+      "symbol": "HINDALCO",
+      "ticker": "HINDALCO.NS",
+      "name": "Hindalco Industries Limited",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Cyclical",
+      "lifecycle_stage": "Mature Cyclical",
+      "cap_bucket": "Large Cap",
+      "mcap_cr": 206400,
+      "sector_bucket": "Metals & Mining",
+      "industry_detail": "Aluminium & Copper",
+      "cmp": 920.0,
+      "avg_turnover_cr": 395.0,
+      "ret_1w": 2.8,
+      "ret_1m": 5.9,
+      "ret_3m": 12.05,
+      "rs_3m": 8.6,
+      "rs_1m": 3.98,
+      "sma20": 896.0,
+      "sma50": 874.0,
+      "above_20dma": true,
+      "above_50dma": true,
+      "atr14": 19.5,
+      "stop_pct": 9.5,
+      "stop_price": 832.6,
+      "drawdown_6m": -7.5,
+      "ann_vol": 29.4,
+      "vol_ratio": 1.24,
+      "pe": 8.9,
+      "norm_cyclical_pe": 12.4,
+      "pb": 1.78,
+      "ev_ebitda": 6.4,
+      "pegy": 0.56,
+      "div_yield_pct": 0.75,
+      "graham_number": 1095.0,
+      "dcf_iv": 1145.0,
+      "mos_pct": 19.7,
+      "roic_pct": 14.9,
+      "wacc_pct": 11.5,
+      "econ_spread_pct": 3.4,
+      "roe_pct": 15.2,
+      "op_margin_pct": 13.4,
+      "d2e": 0.48,
+      "current_ratio": 1.78,
+      "interest_cov": 6.8,
+      "ocf_ni": 1.28,
+      "sloan_accrual_pct": -3.1,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": 44.0,
+      "implied_growth_pct": 6.6,
+      "rev_growth_pct": 18.5,
+      "earn_growth_pct": 34.0,
+      "blended_growth_pct": 21.5,
+      "sector_quadrant": "Improving",
+      "peer_pe": 16.0,
+      "target_price": 1149.08,
+      "est_upside_pct": 24.9,
+      "post_stcg_net_pct": 19.5,
+      "reward_risk": 2.62,
+      "timeline_tag": "4\u20136 Months",
+      "scores": {
+        "sector": 16,
+        "valuation": 24,
+        "quality": 21,
+        "momentum": 18,
+        "risk": 10,
+        "total": 89
+      },
+      "vetoes": [],
+      "news": [],
+      "catalysts_count": 0,
+      "red_flags_count": 0,
+      "verdict": "Strong Setup",
+      "rank": 3,
+      "prev_rank": 8
+    },
+    {
+      "symbol": "SHRIRAMFIN",
+      "ticker": "SHRIRAMFIN.NS",
+      "name": "Shriram Finance Limited",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Stalwart",
+      "lifecycle_stage": "Mature Compounder",
+      "cap_bucket": "Large Cap",
+      "mcap_cr": 163800,
+      "sector_bucket": "Financial Services",
+      "industry_detail": "NBFC",
+      "cmp": 872.0,
+      "avg_turnover_cr": 410.5,
+      "ret_1w": 2.1,
+      "ret_1m": 4.9,
+      "ret_3m": 11.2,
+      "rs_3m": 7.75,
+      "rs_1m": 2.98,
+      "sma20": 851.0,
+      "sma50": 834.0,
+      "above_20dma": true,
+      "above_50dma": true,
+      "atr14": 17.8,
+      "stop_pct": 9.0,
+      "stop_price": 793.52,
+      "drawdown_6m": -6.4,
+      "ann_vol": 28.6,
+      "vol_ratio": 1.12,
+      "pe": 16.2,
+      "norm_cyclical_pe": null,
+      "pb": 2.18,
+      "ev_ebitda": null,
+      "pegy": 0.64,
+      "div_yield_pct": 1.24,
+      "graham_number": 725.0,
+      "dcf_iv": 1068.0,
+      "mos_pct": 18.4,
+      "roic_pct": 17.8,
+      "wacc_pct": 12.8,
+      "econ_spread_pct": 5.0,
+      "roe_pct": 17.8,
+      "op_margin_pct": 29.5,
+      "d2e": null,
+      "current_ratio": null,
+      "interest_cov": null,
+      "ocf_ni": null,
+      "sloan_accrual_pct": null,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": null,
+      "implied_growth_pct": null,
+      "rev_growth_pct": 16.4,
+      "earn_growth_pct": 24.2,
+      "blended_growth_pct": 24.0,
+      "sector_quadrant": "Leading",
+      "peer_pe": 18.0,
+      "target_price": 1062.1,
+      "est_upside_pct": 21.8,
+      "post_stcg_net_pct": 17.0,
+      "reward_risk": 2.42,
+      "timeline_tag": "2\u20134 Months",
+      "scores": {
+        "sector": 20,
+        "valuation": 22,
+        "quality": 20,
+        "momentum": 16,
+        "risk": 9,
+        "total": 87
+      },
+      "vetoes": [],
+      "news": [],
+      "catalysts_count": 0,
+      "red_flags_count": 0,
+      "verdict": "Strong Setup",
+      "rank": 4,
+      "prev_rank": 6
+    },
+    {
+      "symbol": "APLLTD",
+      "ticker": "APLLTD.NS",
+      "name": "Alembic Pharmaceuticals Ltd",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Fast Grower",
+      "lifecycle_stage": "High Growth",
+      "cap_bucket": "Mid Cap",
+      "mcap_cr": 23560,
+      "sector_bucket": "Pharma & Healthcare",
+      "industry_detail": "Pharmaceuticals",
+      "cmp": 1199.0,
+      "avg_turnover_cr": 78.2,
+      "ret_1w": 3.8,
+      "ret_1m": 8.9,
+      "ret_3m": 30.35,
+      "rs_3m": 26.9,
+      "rs_1m": 6.98,
+      "sma20": 1142.0,
+      "sma50": 1088.0,
+      "above_20dma": true,
+      "above_50dma": true,
+      "atr14": 26.5,
+      "stop_pct": 9.5,
+      "stop_price": 1085.1,
+      "drawdown_6m": -2.8,
+      "ann_vol": 29.4,
+      "vol_ratio": 1.32,
+      "pe": 26.3,
+      "norm_cyclical_pe": null,
+      "pb": 4.2,
+      "ev_ebitda": 15.6,
+      "pegy": 0.94,
+      "div_yield_pct": 0.92,
+      "graham_number": 785.0,
+      "dcf_iv": 1475.0,
+      "mos_pct": 18.7,
+      "roic_pct": 18.6,
+      "wacc_pct": 11.6,
+      "econ_spread_pct": 7.0,
+      "roe_pct": 19.2,
+      "op_margin_pct": 17.8,
+      "d2e": 0.16,
+      "current_ratio": 2.08,
+      "interest_cov": 12.4,
+      "ocf_ni": 1.08,
+      "sloan_accrual_pct": -1.6,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": 42.0,
+      "implied_growth_pct": 7.8,
+      "rev_growth_pct": 16.5,
+      "earn_growth_pct": 27.1,
+      "blended_growth_pct": 27.0,
+      "sector_quadrant": "Leading",
+      "peer_pe": 21.4,
+      "target_price": 1447.19,
+      "est_upside_pct": 20.7,
+      "post_stcg_net_pct": 16.2,
+      "reward_risk": 2.18,
+      "timeline_tag": "2\u20134 Months",
+      "scores": {
+        "sector": 20,
+        "valuation": 16,
+        "quality": 22,
+        "momentum": 20,
+        "risk": 9,
+        "total": 87
+      },
+      "vetoes": [],
+      "news": [
+        {
+          "title": "Alembic Pharma bags USFDA final approval for specialty injectable ANDA",
+          "link": "https://news.google.com",
+          "published": "23 Dec 2026",
+          "tag": "catalyst"
+        }
+      ],
+      "catalysts_count": 1,
+      "red_flags_count": 0,
+      "verdict": "Strong Setup",
+      "rank": 5,
+      "prev_rank": 1
+    },
+    {
+      "symbol": "POLYCAB",
+      "ticker": "POLYCAB.NS",
+      "name": "Polycab India Limited",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Fast Grower",
+      "lifecycle_stage": "Mature Growth",
+      "cap_bucket": "Large Cap",
+      "mcap_cr": 106500,
+      "sector_bucket": "Infra & Capital Goods",
+      "industry_detail": "Cables & Electricals",
+      "cmp": 7085.0,
+      "avg_turnover_cr": 342.0,
+      "ret_1w": 1.9,
+      "ret_1m": 6.4,
+      "ret_3m": 14.85,
+      "rs_3m": 11.4,
+      "rs_1m": 4.48,
+      "sma20": 6910.0,
+      "sma50": 6740.0,
+      "above_20dma": true,
+      "above_50dma": true,
+      "atr14": 142.0,
+      "stop_pct": 9.0,
+      "stop_price": 6447.35,
+      "drawdown_6m": -5.1,
+      "ann_vol": 30.2,
+      "vol_ratio": 1.15,
+      "pe": 33.8,
+      "norm_cyclical_pe": 31.2,
+      "pb": 8.9,
+      "ev_ebitda": 22.4,
+      "pegy": 0.96,
+      "div_yield_pct": 0.42,
+      "graham_number": 1935.0,
+      "dcf_iv": 8490.0,
+      "mos_pct": 16.5,
+      "roic_pct": 28.4,
+      "wacc_pct": 12.1,
+      "econ_spread_pct": 16.3,
+      "roe_pct": 26.8,
+      "op_margin_pct": 14.6,
+      "d2e": 0.04,
+      "current_ratio": 2.45,
+      "interest_cov": 24.5,
+      "ocf_ni": 1.04,
+      "sloan_accrual_pct": -1.1,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": 48.0,
+      "implied_growth_pct": 13.6,
+      "rev_growth_pct": 31.8,
+      "earn_growth_pct": 41.2,
+      "blended_growth_pct": 34.8,
+      "sector_quadrant": "Leading",
+      "peer_pe": 16.0,
+      "target_price": 8544.51,
+      "est_upside_pct": 20.6,
+      "post_stcg_net_pct": 16.1,
+      "reward_risk": 2.29,
+      "timeline_tag": "2\u20134 Months",
+      "scores": {
+        "sector": 20,
+        "valuation": 11,
+        "quality": 25,
+        "momentum": 20,
+        "risk": 9,
+        "total": 85
+      },
+      "vetoes": [],
+      "news": [
+        {
+          "title": "Polycab India expands EHV cable capacity as domestic infra capex surges",
+          "link": "https://news.google.com",
+          "published": "22 Dec 2026",
+          "tag": "catalyst"
+        }
+      ],
+      "catalysts_count": 1,
+      "red_flags_count": 0,
+      "verdict": "Strong Setup",
+      "rank": 6,
+      "prev_rank": 5
+    },
+    {
+      "symbol": "SYNGENE",
+      "ticker": "SYNGENE.NS",
+      "name": "Syngene International Ltd",
+      "track": "Track B: Value Turnaround",
+      "lynch_category": "Turnaround",
+      "lifecycle_stage": "Turnaround / Inflection",
+      "cap_bucket": "Mid Cap",
+      "mcap_cr": 31400,
+      "sector_bucket": "Pharma & Healthcare",
+      "industry_detail": "Contract Research (CDMO)",
+      "cmp": 780.0,
+      "avg_turnover_cr": 68.5,
+      "ret_1w": 3.1,
+      "ret_1m": 5.8,
+      "ret_3m": -2.1,
+      "rs_3m": -5.55,
+      "rs_1m": 3.88,
+      "sma20": 758.0,
+      "sma50": 776.0,
+      "above_20dma": true,
+      "above_50dma": true,
+      "atr14": 15.6,
+      "stop_pct": 8.5,
+      "stop_price": 713.7,
+      "drawdown_6m": -18.6,
+      "ann_vol": 26.1,
+      "vol_ratio": 1.26,
+      "pe": 25.4,
+      "norm_cyclical_pe": null,
+      "pb": 4.95,
+      "ev_ebitda": 16.2,
+      "pegy": 1.18,
+      "div_yield_pct": 0.25,
+      "graham_number": 374.0,
+      "dcf_iv": 945.0,
+      "mos_pct": 17.5,
+      "roic_pct": 16.4,
+      "wacc_pct": 11.1,
+      "econ_spread_pct": 5.3,
+      "roe_pct": 16.1,
+      "op_margin_pct": 26.8,
+      "d2e": 0.14,
+      "current_ratio": 2.12,
+      "interest_cov": 15.2,
+      "ocf_ni": 1.24,
+      "sloan_accrual_pct": -3.8,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": 46.0,
+      "implied_growth_pct": 7.5,
+      "rev_growth_pct": 15.2,
+      "earn_growth_pct": 21.4,
+      "blended_growth_pct": 21.2,
+      "sector_quadrant": "Leading",
+      "peer_pe": 21.4,
+      "target_price": 915.72,
+      "est_upside_pct": 17.4,
+      "post_stcg_net_pct": 13.5,
+      "reward_risk": 2.05,
+      "timeline_tag": "4\u20136 Months",
+      "scores": {
+        "sector": 20,
+        "valuation": 14,
+        "quality": 22,
+        "momentum": 16,
+        "risk": 9,
+        "total": 81
+      },
+      "vetoes": [],
+      "news": [],
+      "catalysts_count": 0,
+      "red_flags_count": 0,
+      "verdict": "Strong Setup",
+      "rank": 7,
+      "prev_rank": 14
+    },
+    {
+      "symbol": "SBIN",
+      "ticker": "SBIN.NS",
+      "name": "State Bank of India",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Stalwart",
+      "lifecycle_stage": "Mature Compounder",
+      "cap_bucket": "Large Cap",
+      "mcap_cr": 748000,
+      "sector_bucket": "PSU Bank",
+      "industry_detail": "Public Sector Bank",
+      "cmp": 838.0,
+      "avg_turnover_cr": 1240.0,
+      "ret_1w": -0.4,
+      "ret_1m": -0.6,
+      "ret_3m": 1.2,
+      "rs_3m": -2.25,
+      "rs_1m": -2.52,
+      "sma20": 842.0,
+      "sma50": 831.0,
+      "above_20dma": false,
+      "above_50dma": true,
+      "atr14": 16.5,
+      "stop_pct": 8.5,
+      "stop_price": 766.77,
+      "drawdown_6m": -9.8,
+      "ann_vol": 27.2,
+      "vol_ratio": 0.94,
+      "pe": 10.6,
+      "norm_cyclical_pe": null,
+      "pb": 1.68,
+      "ev_ebitda": null,
+      "pegy": 0.63,
+      "div_yield_pct": 1.64,
+      "graham_number": 942.0,
+      "dcf_iv": 985.0,
+      "mos_pct": 14.9,
+      "roic_pct": 17.2,
+      "wacc_pct": 13.1,
+      "econ_spread_pct": 4.1,
+      "roe_pct": 17.2,
+      "op_margin_pct": 24.8,
+      "d2e": null,
+      "current_ratio": null,
+      "interest_cov": null,
+      "ocf_ni": null,
+      "sloan_accrual_pct": null,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": null,
+      "implied_growth_pct": null,
+      "rev_growth_pct": 12.1,
+      "earn_growth_pct": 15.2,
+      "blended_growth_pct": 15.2,
+      "sector_quadrant": "Weakening",
+      "peer_pe": 18.0,
+      "target_price": 1034.93,
+      "est_upside_pct": 23.5,
+      "post_stcg_net_pct": 18.4,
+      "reward_risk": 2.76,
+      "timeline_tag": "3\u20136 Months",
+      "scores": {
+        "sector": 6,
+        "valuation": 25,
+        "quality": 20,
+        "momentum": 11,
+        "risk": 10,
+        "total": 72
+      },
+      "vetoes": [],
+      "news": [],
+      "catalysts_count": 0,
+      "red_flags_count": 0,
+      "verdict": "Accumulate",
+      "rank": 8,
+      "prev_rank": 7
+    },
+    {
+      "symbol": "LAURUSLABS",
+      "ticker": "LAURUSLABS.NS",
+      "name": "Laurus Labs Limited",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Fast Grower",
+      "lifecycle_stage": "High Growth",
+      "cap_bucket": "Mid Cap",
+      "mcap_cr": 32900,
+      "sector_bucket": "Pharma & Healthcare",
+      "industry_detail": "APIs & Formulations",
+      "cmp": 610.0,
+      "avg_turnover_cr": 184.0,
+      "ret_1w": 2.9,
+      "ret_1m": 11.4,
+      "ret_3m": 37.05,
+      "rs_3m": 33.6,
+      "rs_1m": 9.48,
+      "sma20": 576.0,
+      "sma50": 538.0,
+      "above_20dma": true,
+      "above_50dma": true,
+      "atr14": 18.2,
+      "stop_pct": 12.5,
+      "stop_price": 533.75,
+      "drawdown_6m": -1.5,
+      "ann_vol": 38.4,
+      "vol_ratio": 1.41,
+      "pe": 108.5,
+      "norm_cyclical_pe": null,
+      "pb": 7.65,
+      "ev_ebitda": 34.2,
+      "pegy": 3.45,
+      "div_yield_pct": 0.15,
+      "graham_number": 212.0,
+      "dcf_iv": 435.0,
+      "mos_pct": -40.2,
+      "roic_pct": 9.4,
+      "wacc_pct": 12.0,
+      "econ_spread_pct": -2.6,
+      "roe_pct": 8.2,
+      "op_margin_pct": 14.5,
+      "d2e": 0.62,
+      "current_ratio": 1.42,
+      "interest_cov": 3.4,
+      "ocf_ni": 0.92,
+      "sloan_accrual_pct": 0.3,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": 65.0,
+      "implied_growth_pct": 6.1,
+      "rev_growth_pct": 14.0,
+      "earn_growth_pct": 31.2,
+      "blended_growth_pct": 31.0,
+      "sector_quadrant": "Leading",
+      "peer_pe": 21.4,
+      "target_price": 672.22,
+      "est_upside_pct": 10.2,
+      "post_stcg_net_pct": 7.8,
+      "reward_risk": 0.82,
+      "timeline_tag": "2\u20134 Months",
+      "scores": {
+        "sector": 20,
+        "valuation": 0,
+        "quality": 8,
+        "momentum": 18,
+        "risk": 3,
+        "total": 49
+      },
+      "vetoes": [
+        "Extreme Valuation (P/E 108.5x > 80)",
+        "Weak Asymmetry (R:R 0.82x < 2.0x)"
+      ],
+      "news": [],
+      "catalysts_count": 0,
+      "red_flags_count": 0,
+      "verdict": "Caution / Trap",
+      "rank": 9,
+      "prev_rank": 11
+    },
+    {
+      "symbol": "SOLARENG",
+      "ticker": "SOLARENG.NS",
+      "name": "Solar EPC Engineering (Forensic Demo)",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Fast Grower",
+      "lifecycle_stage": "High Growth",
+      "cap_bucket": "Small Cap",
+      "mcap_cr": 4250,
+      "sector_bucket": "Energy & Power",
+      "industry_detail": "Renewable EPC",
+      "cmp": 412.0,
+      "avg_turnover_cr": 32.0,
+      "ret_1w": 1.2,
+      "ret_1m": 4.5,
+      "ret_3m": 18.2,
+      "rs_3m": 14.75,
+      "rs_1m": 2.58,
+      "sma20": 401.0,
+      "sma50": 388.0,
+      "above_20dma": true,
+      "above_50dma": true,
+      "atr14": 14.5,
+      "stop_pct": 13.5,
+      "stop_price": 356.38,
+      "drawdown_6m": -8.2,
+      "ann_vol": 44.5,
+      "vol_ratio": 1.08,
+      "pe": 22.4,
+      "norm_cyclical_pe": 26.8,
+      "pb": 3.8,
+      "ev_ebitda": 14.5,
+      "pegy": 0.92,
+      "div_yield_pct": 0.0,
+      "graham_number": 218.0,
+      "dcf_iv": 365.0,
+      "mos_pct": -12.8,
+      "roic_pct": 13.2,
+      "wacc_pct": 12.6,
+      "econ_spread_pct": 0.6,
+      "roe_pct": 16.5,
+      "op_margin_pct": 11.8,
+      "d2e": 0.92,
+      "current_ratio": 1.28,
+      "interest_cov": 2.8,
+      "ocf_ni": 0.28,
+      "sloan_accrual_pct": 13.8,
+      "recv_vs_sales_flag": true,
+      "pos_eps_years": 3,
+      "reinvest_rate_pct": 78.0,
+      "implied_growth_pct": 10.3,
+      "rev_growth_pct": 24.0,
+      "earn_growth_pct": 29.0,
+      "blended_growth_pct": 24.0,
+      "sector_quadrant": "Improving",
+      "peer_pe": 16.0,
+      "target_price": 446.61,
+      "est_upside_pct": 8.4,
+      "post_stcg_net_pct": 6.4,
+      "reward_risk": 0.62,
+      "timeline_tag": "4\u20136 Months",
+      "scores": {
+        "sector": 16,
+        "valuation": 7,
+        "quality": 0,
+        "momentum": 20,
+        "risk": 3,
+        "total": 46
+      },
+      "vetoes": [
+        "Weak Cash Conversion (OCF/NI 0.28x < 0.6x)",
+        "High Accrual Alert (Sloan 13.8% > 10%)",
+        "Receivables Growing >15% Faster Than Sales",
+        "Weak Asymmetry (R:R 0.62x < 2.0x)"
+      ],
+      "news": [],
+      "catalysts_count": 0,
+      "red_flags_count": 0,
+      "verdict": "Caution / Trap",
+      "rank": 10,
+      "prev_rank": null
+    },
+    {
+      "symbol": "TCS",
+      "ticker": "TCS.NS",
+      "name": "Tata Consultancy Services Ltd",
+      "track": "Track A: Momentum Leader",
+      "lynch_category": "Stalwart",
+      "lifecycle_stage": "Mature Compounder",
+      "cap_bucket": "Large Cap",
+      "mcap_cr": 1410000,
+      "sector_bucket": "IT & Technology",
+      "industry_detail": "IT Services & Consulting",
+      "cmp": 3895.0,
+      "avg_turnover_cr": 890.0,
+      "ret_1w": -1.4,
+      "ret_1m": -2.8,
+      "ret_3m": -5.1,
+      "rs_3m": -8.55,
+      "rs_1m": -4.72,
+      "sma20": 3960.0,
+      "sma50": 4025.0,
+      "above_20dma": false,
+      "above_50dma": false,
+      "atr14": 54.0,
+      "stop_pct": 8.0,
+      "stop_price": 3583.4,
+      "drawdown_6m": -13.4,
+      "ann_vol": 20.4,
+      "vol_ratio": 0.91,
+      "pe": 29.2,
+      "norm_cyclical_pe": null,
+      "pb": 14.2,
+      "ev_ebitda": 20.6,
+      "pegy": 2.95,
+      "div_yield_pct": 1.48,
+      "graham_number": 962.0,
+      "dcf_iv": 3740.0,
+      "mos_pct": -4.1,
+      "roic_pct": 46.5,
+      "wacc_pct": 10.8,
+      "econ_spread_pct": 35.7,
+      "roe_pct": 51.2,
+      "op_margin_pct": 24.6,
+      "d2e": 0.08,
+      "current_ratio": 2.42,
+      "interest_cov": 58.0,
+      "ocf_ni": 1.06,
+      "sloan_accrual_pct": -1.8,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 4,
+      "reinvest_rate_pct": 18.0,
+      "implied_growth_pct": 8.4,
+      "rev_growth_pct": 6.4,
+      "earn_growth_pct": 8.2,
+      "blended_growth_pct": 8.2,
+      "sector_quadrant": "Lagging",
+      "peer_pe": 28.0,
+      "target_price": 3828.78,
+      "est_upside_pct": -1.7,
+      "post_stcg_net_pct": -2.0,
+      "reward_risk": 0.0,
+      "timeline_tag": "3\u20136 Months",
+      "scores": {
+        "sector": 0,
+        "valuation": 9,
+        "quality": 25,
+        "momentum": 2,
+        "risk": 5,
+        "total": 41
+      },
+      "vetoes": [
+        "Lagging Sector Headwind",
+        "Weak Asymmetry (R:R 0.0x < 2.0x)"
+      ],
+      "news": [],
+      "catalysts_count": 0,
+      "red_flags_count": 0,
+      "verdict": "Caution / Trap",
+      "rank": 11,
+      "prev_rank": 18
+    },
+    {
+      "symbol": "DISTRESSEDCO",
+      "ticker": "DISTRESSEDCO.NS",
+      "name": "Distressed Insolvent Corp (Solvency Guard Demo)",
+      "track": "Track B: Value Turnaround",
+      "lynch_category": "Turnaround",
+      "lifecycle_stage": "Turnaround / Inflection",
+      "cap_bucket": "Small Cap",
+      "mcap_cr": 1450,
+      "sector_bucket": "Consumption",
+      "industry_detail": "Retail",
+      "cmp": 64.0,
+      "avg_turnover_cr": 14.2,
+      "ret_1w": 1.8,
+      "ret_1m": 3.2,
+      "ret_3m": -18.5,
+      "rs_3m": -21.95,
+      "rs_1m": 1.28,
+      "sma20": 62.5,
+      "sma50": 71.0,
+      "above_20dma": true,
+      "above_50dma": false,
+      "atr14": 3.8,
+      "stop_pct": 15.0,
+      "stop_price": 54.4,
+      "drawdown_6m": -38.0,
+      "ann_vol": 56.0,
+      "vol_ratio": 1.1,
+      "pe": null,
+      "norm_cyclical_pe": null,
+      "pb": -1.85,
+      "ev_ebitda": null,
+      "pegy": null,
+      "div_yield_pct": 0.0,
+      "graham_number": null,
+      "dcf_iv": null,
+      "mos_pct": null,
+      "roic_pct": -8.4,
+      "wacc_pct": 13.8,
+      "econ_spread_pct": -22.2,
+      "roe_pct": null,
+      "op_margin_pct": -6.2,
+      "d2e": -2.35,
+      "current_ratio": 0.68,
+      "interest_cov": -1.2,
+      "ocf_ni": null,
+      "sloan_accrual_pct": -5.4,
+      "recv_vs_sales_flag": false,
+      "pos_eps_years": 0,
+      "reinvest_rate_pct": null,
+      "implied_growth_pct": null,
+      "rev_growth_pct": -11.5,
+      "earn_growth_pct": -45.0,
+      "blended_growth_pct": -15.0,
+      "sector_quadrant": "Lagging",
+      "peer_pe": 28.0,
+      "target_price": 56.96,
+      "est_upside_pct": -11.0,
+      "post_stcg_net_pct": -11.3,
+      "reward_risk": 0.0,
+      "timeline_tag": "4\u20136 Months",
+      "scores": {
+        "sector": 0,
+        "valuation": 0,
+        "quality": 0,
+        "momentum": 6,
+        "risk": 1,
+        "total": 7
+      },
+      "vetoes": [
+        "Lagging Sector Headwind",
+        "Loss-Making (Negative TTM Earnings)",
+        "Negative Net Worth / Solvency Risk",
+        "Operating Cash Burn (OCF <= 0)",
+        "Weak Asymmetry (R:R 0.0x < 2.0x)"
+      ],
+      "news": [],
+      "catalysts_count": 0,
+      "red_flags_count": 0,
+      "verdict": "Caution / Trap",
+      "rank": 12,
+      "prev_rank": null
+    }
+  ]
+};
+    let DATA = null;
+    let activeStock = null;
+    let maxSingleStockPct = 15.0;
+    let shortlist = JSON.parse(localStorage.getItem("nse_v3_shortlist") || '["LUPIN","NATCOPHARM","HINDALCO"]');
+    let holdings = JSON.parse(localStorage.getItem("nse_v3_holdings") || "null");
+
+    const DEFAULT_DEMO_HOLDINGS = [
+      { symbol: "LUPIN", buyPrice: 1995, qty: 35, buyDate: "2026-10-12", stopPrice: 1835 },
+      { symbol: "APLLTD", buyPrice: 935, qty: 65, buyDate: "2026-01-18", stopPrice: 1085 },
+      { symbol: "TCS", buyPrice: 4120, qty: 15, buyDate: "2026-09-05", stopPrice: 3820 }
+    ];
+    if (!holdings) {
+      holdings = DEFAULT_DEMO_HOLDINGS;
+      localStorage.setItem("nse_v3_holdings", JSON.stringify(holdings));
+    }
+
+    function badgeClass(quad) {
+      return "badge-" + (quad || "neutral").toLowerCase();
+    }
+
+    function verdictColor(v) {
+      if (v === "Strong Setup") return "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+      if (v === "Accumulate") return "bg-sky-500/20 text-sky-300 border border-sky-500/40";
+      if (v === "Watchlist") return "bg-amber-500/20 text-amber-300 border border-amber-500/40";
+      return "bg-rose-500/20 text-rose-300 border border-rose-500/40";
+    }
+
+    function rankMoverBadge(s) {
+      if (!s.prev_rank) return `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">NEW</span>`;
+      const diff = s.prev_rank - s.rank;
+      if (diff > 0) return `<span class="text-[10px] text-emerald-400 font-semibold">▲ +${diff}</span>`;
+      if (diff < 0) return `<span class="text-[10px] text-rose-400 font-semibold">▼ ${diff}</span>`;
+      return `<span class="text-[10px] text-slate-500">● 0</span>`;
+    }
+
+    function switchTab(tab) {
+      const isScan = tab === "scanner";
+      document.getElementById("tabScanner").classList.toggle("hidden", !isScan);
+      document.getElementById("tabHoldings").classList.toggle("hidden", isScan);
+      document.getElementById("tabBtnScanner").className = "px-4 py-2 rounded-lg text-sm font-semibold border transition " + (isScan ? "tab-active" : "tab-inactive");
+      document.getElementById("tabBtnHoldings").className = "px-4 py-2 rounded-lg text-sm font-semibold border transition " + (!isScan ? "tab-active" : "tab-inactive");
+      if (!isScan) renderHoldings();
+    }
+
+    function onCycleSliderChange(val) {
+      const p = parseFloat(val);
+      document.getElementById("pendulumVal").textContent = p.toFixed(1);
+      document.getElementById("pendulumMarker").style.left = Math.min(96, Math.max(2, ((p - 1) / 9) * 94)) + "%";
+      let regime = "Balanced / Mid-Cycle";
+      if (p >= 8.0) { regime = "Euphoria / Caution (Cap Tightened 10%)"; maxSingleStockPct = 10.0; }
+      else if (p >= 7.0) { regime = "Late-Bull Optimism (Cap 12%)"; maxSingleStockPct = 12.0; }
+      else if (p <= 3.2) { regime = "Fear / High Contrarian Opportunity"; maxSingleStockPct = 15.0; }
+      else { maxSingleStockPct = 15.0; }
+      document.getElementById("cycleRegimeLabel").textContent = regime;
+      document.getElementById("maxCapBadge").textContent = maxSingleStockPct + "%";
+      if (activeStock && !document.getElementById("detailModal").classList.contains("hidden")) recalcSize();
+    }
+
+    function renderRRG(sectors) {
+      const svg = document.getElementById("rrgSvg");
+      const list = document.getElementById("sectorList");
+      const W = 640, H = 340, pad = 36;
+      if (!sectors || !sectors.length) return;
+
+      const xs = sectors.map(s => s.rs_ratio);
+      const ys = sectors.map(s => s.rs_momentum);
+      const maxDx = Math.max(2.2, ...xs.map(x => Math.abs(x - 100))) * 1.18;
+      const maxDy = Math.max(2.2, ...ys.map(y => Math.abs(y - 100))) * 1.18;
+
+      const toX = v => pad + ((v - (100 - maxDx)) / (2 * maxDx)) * (W - 2 * pad);
+      const toY = v => H - pad - ((v - (100 - maxDy)) / (2 * maxDy)) * (H - 2 * pad);
+      const cx = toX(100), cy = toY(100);
+
+      let html = `
+        <rect x="${cx}" y="${pad}" width="${W - pad - cx}" height="${cy - pad}" fill="rgba(16,185,129,0.08)" />
+        <rect x="${pad}" y="${pad}" width="${cx - pad}" height="${cy - pad}" fill="rgba(59,130,246,0.08)" />
+        <rect x="${cx}" y="${cy}" width="${W - pad - cx}" height="${H - pad - cy}" fill="rgba(245,158,11,0.08)" />
+        <rect x="${pad}" y="${cy}" width="${cx - pad}" height="${H - pad - cy}" fill="rgba(239,68,68,0.08)" />
+        <line x1="${cx}" y1="${pad}" x2="${cx}" y2="${H - pad}" stroke="#334155" stroke-dasharray="4 4" />
+        <line x1="${pad}" y1="${cy}" x2="${W - pad}" y2="${cy}" stroke="#334155" stroke-dasharray="4 4" />
+        <text x="${W - pad - 8}" y="${pad + 16}" text-anchor="end" fill="#34d399" font-size="11" font-weight="700">LEADING (+20 pts)</text>
+        <text x="${pad + 8}" y="${pad + 16}" fill="#60a5fa" font-size="11" font-weight="700">IMPROVING (+16 pts)</text>
+        <text x="${W - pad - 8}" y="${H - pad - 8}" text-anchor="end" fill="#fbbf24" font-size="11" font-weight="700">WEAKENING (+6 pts)</text>
+        <text x="${pad + 8}" y="${H - pad - 8}" fill="#f87171" font-size="11" font-weight="700">LAGGING (0 pts · Veto)</text>
+      `;
+
+      const colors = { Leading: "#34d399", Improving: "#60a5fa", Weakening: "#fbbf24", Lagging: "#f87171" };
+      sectors.forEach(s => {
+        const x = toX(s.rs_ratio), y = toY(s.rs_momentum);
+        const col = colors[s.quadrant] || "#94a3b8";
+        const anchor = x > W - 135 ? "end" : "start";
+        const dx = anchor === "end" ? -9 : 9;
+        html += `
+          <g class="cursor-pointer" onclick="selectSector('${s.name.replace(/'/g, "\\'")}')">
+            <circle cx="${x}" cy="${y}" r="6.5" fill="${col}" stroke="#080d1a" stroke-width="2" />
+            <text x="${x + dx}" y="${y + 3.5}" text-anchor="${anchor}" fill="#e2e8f0" font-size="10.5" font-weight="500">${s.name}</text>
+          </g>
+        `;
+      });
+      svg.innerHTML = html;
+
+      const sorted = [...sectors].sort((a, b) => (b.rs_ratio + b.rs_momentum) - (a.rs_ratio + a.rs_momentum));
+      list.innerHTML = sorted.map(s => `
+        <div onclick="selectSector('${s.name.replace(/'/g, "\\'")}')"
+          class="flex items-center justify-between p-2.5 rounded-lg bg-slate-900/75 hover:bg-slate-800 border border-slate-800 cursor-pointer">
+          <div>
+            <div class="text-xs sm:text-sm font-medium text-white">${s.name}</div>
+            <div class="text-[11px] text-slate-400">Z-Ratio: ${s.z_ratio ?? (s.rs_ratio - 100).toFixed(2)}σ · Z-Mom: ${s.z_momentum ?? (s.rs_momentum - 100).toFixed(2)}σ</div>
+          </div>
+          <div class="text-right">
+            <span class="text-[11px] px-2 py-0.5 rounded-full ${badgeClass(s.quadrant)}">${s.quadrant}</span>
+            <div class="text-[11px] mt-1 ${s.rel_3m >= 0 ? 'text-emerald-400' : 'text-rose-400'}">3M vs Nifty: ${s.rel_3m > 0 ? '+' : ''}${s.rel_3m}%</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function selectSector(name) {
+      document.getElementById("sectorFilter").value = name;
+      renderTable();
+    }
+
+    function quickFilterVerdict(v) {
+      document.getElementById("verdictFilter").value = v;
+      renderTable();
+    }
+
+    function quickFilterTrack(t) {
+      document.getElementById("trackFilter").value = t;
+      renderTable();
+    }
+
+    function resetFilters() {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("verdictFilter").value = "ALL";
+      document.getElementById("trackFilter").value = "ALL";
+      document.getElementById("sectorFilter").value = "ALL";
+      document.getElementById("capFilter").value = "ALL";
+      renderTable();
+    }
+
+    function toggleShortlist(e, sym) {
+      e.stopPropagation();
+      if (shortlist.includes(sym)) shortlist = shortlist.filter(x => x !== sym);
+      else shortlist.push(sym);
+      localStorage.setItem("nse_v3_shortlist", JSON.stringify(shortlist));
+      document.getElementById("shortlistCount").textContent = shortlist.length;
+      renderTable();
+    }
+
+    function quickTrackHolding(e, sym) {
+      e.stopPropagation();
+      const s = DATA.stocks.find(x => x.symbol === sym);
+      if (!s) return;
+      if (!holdings.some(h => h.symbol === sym)) {
+        const qty = Math.max(1, Math.floor(50000 / s.cmp));
+        holdings.push({
+          symbol: s.symbol,
+          buyPrice: s.cmp,
+          qty: qty,
+          buyDate: new Date().toISOString().slice(0, 10),
+          stopPrice: s.stop_price || +(s.cmp * 0.91).toFixed(2)
+        });
+        localStorage.setItem("nse_v3_holdings", JSON.stringify(holdings));
+        updateHoldingsBadge();
+      }
+      switchTab("holdings");
+    }
+
+    function renderTable() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const vF = document.getElementById("verdictFilter").value;
+      const tF = document.getElementById("trackFilter").value;
+      const sF = document.getElementById("sectorFilter").value;
+      const cF = document.getElementById("capFilter").value;
+
+      const filtered = DATA.stocks.filter(s => {
+        if (vF === "SHORTLIST" && !shortlist.includes(s.symbol)) return false;
+        if (vF !== "ALL" && vF !== "SHORTLIST" && s.verdict !== vF) return false;
+        if (tF !== "ALL" && s.track !== tF) return false;
+        if (sF !== "ALL" && s.sector_bucket !== sF) return false;
+        if (cF !== "ALL" && s.cap_bucket !== cF) return false;
+        if (q && !s.symbol.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q) && !(s.industry_detail || "").toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById("stocksBody");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">No NSE stocks match your current filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(s => {
+        const starred = shortlist.includes(s.symbol);
+        const isTurn = (s.track || "").includes("Track B");
+        const peDisplay = s.norm_cyclical_pe ? `${s.norm_cyclical_pe}x <span class="text-[10px] text-amber-300" title="4Y Normalized Cyclical P/E">(4Y Norm)</span>` : (s.pe ? `${s.pe}x` : "Loss");
+        const mosStr = s.mos_pct != null ? `MoS: ${s.mos_pct > 0 ? '+' : ''}${s.mos_pct}%` : "DCF: N/A";
+        const spreadStr = s.econ_spread_pct != null ? `${s.econ_spread_pct > 0 ? '+' : ''}${s.econ_spread_pct}%` : "N/A";
+
+        return `
+          <tr class="stock-row" onclick="openModal('${s.symbol}')">
+            <td class="py-3 px-3 font-mono">
+              <div class="text-white font-bold">#${s.rank}</div>
+              <div>${rankMoverBadge(s)}</div>
+            </td>
+            <td class="py-3 px-3">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-white">${s.symbol}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${s.cap_bucket}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded ${isTurn ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-sky-500/15 text-sky-300'}">${isTurn ? 'Track B: Turnaround' : 'Track A: Leader'}</span>
+              </div>
+              <div class="text-xs text-slate-400 truncate max-w-[210px]">${s.name} · <span class="text-slate-300">${s.lynch_category || ''}</span></div>
+            </td>
+            <td class="py-3 px-3">
+              <div class="text-xs text-slate-200">${s.sector_bucket}</div>
+              <span class="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full ${badgeClass(s.sector_quadrant)}">${s.sector_quadrant}</span>
+            </td>
+            <td class="py-3 px-3 text-right font-mono">
+              <div class="text-white font-semibold">₹${s.cmp.toLocaleString("en-IN")}</div>
+              <div class="text-[11px] ${s.rs_3m >= 0 ? 'text-emerald-400' : 'text-rose-400'}">3M RS: ${s.rs_3m > 0 ? '+' : ''}${s.rs_3m}%</div>
+            </td>
+            <td class="py-3 px-3 text-right text-xs">
+              <div class="text-slate-200">P/E: <b>${peDisplay}</b> <span class="text-slate-500">(${s.peer_pe}x)</span></div>
+              <div class="text-[11px] text-slate-400">${mosStr} · PEGY: ${s.pegy ?? '—'}</div>
+            </td>
+            <td class="py-3 px-3 text-right text-xs">
+              <div class="${(s.econ_spread_pct || 0) > 0 ? 'text-emerald-300' : 'text-rose-300'}">Spread: <b>${spreadStr}</b></div>
+              <div class="text-[11px] text-slate-400">OCF/NI: ${s.ocf_ni != null ? s.ocf_ni + 'x' : 'Fin/NA'} · D/E: ${s.d2e != null ? s.d2e + 'x' : 'Fin'}</div>
+            </td>
+            <td class="py-3 px-3 text-right text-xs">
+              <div class="font-bold ${s.est_upside_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${s.est_upside_pct > 0 ? '+' : ''}${s.est_upside_pct}% <span class="text-[11px] font-normal text-slate-300">(₹${Math.round(s.target_price).toLocaleString("en-IN")})</span></div>
+              <div class="text-[11px] text-slate-400">Net STCG: ${s.post_stcg_net_pct > 0 ? '+' : ''}${s.post_stcg_net_pct}% · R:R <b>${s.reward_risk}x</b></div>
+              <div class="text-[10px] text-sky-300 mt-0.5">⏱ ${s.timeline_tag}</div>
+            </td>
+            <td class="py-3 px-3 text-center">
+              <div class="text-lg font-extrabold text-white">${s.scores.total}<span class="text-[11px] text-slate-500">/100</span></div>
+              <div class="w-16 h-1.5 bg-slate-800 rounded-full mx-auto mt-1 overflow-hidden">
+                <div class="h-full ${s.scores.total >= 74 ? 'bg-emerald-400' : s.scores.total >= 62 ? 'bg-sky-400' : 'bg-amber-400'}" style="width:${s.scores.total}%"></div>
+              </div>
+            </td>
+            <td class="py-3 px-3">
+              <div class="flex items-center gap-1.5">
+                <span class="inline-block text-[11px] px-2 py-0.5 rounded-full font-semibold ${verdictColor(s.verdict)}">${s.verdict}</span>
+                <button onclick="toggleShortlist(event, '${s.symbol}')" title="Toggle Weekend Shortlist" class="text-base ${starred ? 'text-amber-400' : 'text-slate-600 hover:text-slate-300'}">★</button>
+                <button onclick="quickTrackHolding(event, '${s.symbol}')" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-600 text-slate-200 border border-slate-700">+ Track</button>
+              </div>
+              ${s.vetoes && s.vetoes.length ? `<div class="text-[10.5px] text-rose-400 mt-1">⚠ ${s.vetoes[0]}</div>` : ''}
+              ${(!s.vetoes || !s.vetoes.length) && s.catalysts_count > 0 ? `<div class="text-[10.5px] text-emerald-400 mt-1">⚡ ${s.catalysts_count} RSS Catalyst</div>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function openModal(symbol) {
+      activeStock = DATA.stocks.find(x => x.symbol === symbol);
+      if (!activeStock) return;
+      const s = activeStock;
+
+      document.getElementById("modalContent").innerHTML = `
+        <div class="pr-6">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-2xl font-bold text-white">${s.symbol}</h2>
+            <span class="text-xs px-2.5 py-1 rounded-full font-semibold ${verdictColor(s.verdict)}">#${s.rank} · ${s.verdict} (${s.scores.total}/100)</span>
+            <span class="text-xs px-2 py-0.5 rounded-full ${badgeClass(s.sector_quadrant)}">${s.sector_bucket} (${s.sector_quadrant})</span>
+            <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-sky-300">${s.lynch_category} · ${s.lifecycle_stage}</span>
+          </div>
+          <p class="text-slate-400 text-xs sm:text-sm mt-1">
+            ${s.name} · CMP <b>₹${s.cmp.toLocaleString("en-IN")}</b> · Market Cap ${s.mcap_cr ? '₹' + s.mcap_cr.toLocaleString("en-IN") + ' Cr' : '—'} · ${s.track}
+          </p>
+          <div class="flex gap-4 mt-2 text-xs">
+            <a href="https://www.screener.in/company/${s.symbol}/consolidated/" target="_blank" class="text-sky-400 hover:underline">Verify Footnotes &amp; Promoter Pledge on Screener.in ↗</a>
+            <a href="https://in.tradingview.com/chart/?symbol=NSE:${s.symbol}" target="_blank" class="text-sky-400 hover:underline">Weekly Chart on TradingView ↗</a>
+          </div>
+        </div>
+
+        <!-- Expected Return & Tentative Timeline Callout -->
+        <div class="p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/30 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div>
+            <span class="text-slate-400 block">Est. Gross Upside</span>
+            <span class="text-lg font-bold ${s.est_upside_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${s.est_upside_pct > 0 ? '+' : ''}${s.est_upside_pct}% (₹${Math.round(s.target_price).toLocaleString("en-IN")})</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block">Net Post-STCG &amp; 0.3% Fee</span>
+            <span class="text-lg font-bold text-white">${s.post_stcg_net_pct > 0 ? '+' : ''}${s.post_stcg_net_pct}%</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block">ATR Stop / Reward:Risk</span>
+            <span class="text-lg font-bold ${s.reward_risk >= 2.0 ? 'text-emerald-300' : 'text-amber-300'}">-${s.stop_pct}% / ${s.reward_risk}x</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block">Tentative Window</span>
+            <span class="text-lg font-bold text-sky-300">${s.timeline_tag}</span>
+          </div>
+        </div>
+
+        <!-- 5 Pillars Breakdown -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+          <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Sector RRG (20)</div><div class="text-lg font-bold text-white">${s.scores.sector}</div></div>
+          <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Valuation (25)</div><div class="text-lg font-bold text-white">${s.scores.valuation}</div></div>
+          <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Quality/ROIC (25)</div><div class="text-lg font-bold text-white">${s.scores.quality}</div></div>
+          <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Catalyst/Mom (20)</div><div class="text-lg font-bold text-white">${s.scores.momentum}</div></div>
+          <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Risk/Asym (10)</div><div class="text-lg font-bold text-white">${s.scores.risk}</div></div>
+        </div>
+
+        <!-- Full 9-Book Quantitative Audit Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+            <div class="font-semibold text-sky-300 uppercase text-[11px]">Intrinsic &amp; Relative Valuation (Graham · Damodaran · Lynch)</div>
+            <div class="flex justify-between"><span class="text-slate-400">2-Stage DCF / Justified P/B IV:</span><b>${s.dcf_iv ? '₹' + s.dcf_iv.toLocaleString("en-IN") + ' (MoS ' + (s.mos_pct > 0 ? '+' : '') + s.mos_pct + '%)' : 'N/A'}</b></div>
+            <div class="flex justify-between"><span class="text-slate-400">Trailing P/E vs Sector Peer:</span><b>${s.pe ? s.pe + 'x' : 'Negative'} / ${s.peer_pe}x</b></div>
+            <div class="flex justify-between"><span class="text-slate-400">4Y Normalized Cyclical P/E:</span><b>${s.norm_cyclical_pe ? s.norm_cyclical_pe + 'x' : 'Non-Cyclical'}</b></div>
+            <div class="flex justify-between"><span class="text-slate-400">Graham Number Floor:</span><b>${s.graham_number ? '₹' + s.graham_number.toLocaleString("en-IN") : 'N/A'}</b></div>
+            <div class="flex justify-between"><span class="text-slate-400">Lynch PEGY · EV/EBITDA · P/B:</span><b>${s.pegy ?? '—'} · ${s.ev_ebitda ? s.ev_ebitda + 'x' : '—'} · ${s.pb ? s.pb + 'x' : '—'}</b></div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+            <div class="font-semibold text-emerald-300 uppercase text-[11px]">McKinsey Spread &amp; Statement Forensics (Graham &amp; Dodd)</div>
+            <div class="flex justify-between"><span class="text-slate-400">ROIC vs CAPM WACC (Spread):</span><b>${s.roic_pct ?? '—'}% vs ${s.wacc_pct ?? '—'}% (${s.econ_spread_pct != null ? (s.econ_spread_pct > 0 ? '+' : '') + s.econ_spread_pct + '%' : '—'})</b></div>
+            <div class="flex justify-between"><span class="text-slate-400">Cash Conversion (OCF / Net Inc):</span><b>${s.ocf_ni != null ? s.ocf_ni + 'x' : 'Financial/NA'}</b></div>
+            <div class="flex justify-between"><span class="text-slate-400">Debt/Equity · Current Ratio · Int Cov:</span><b>${s.d2e != null ? s.d2e + 'x' : 'Fin'} · ${s.current_ratio ?? '—'} · ${s.interest_cov ? s.interest_cov + 'x' : '—'}</b></div>
+            <div class="flex justify-between"><span class="text-slate-400">Sloan Accrual Ratio (&lt;10% safe):</span><b class="${(s.sloan_accrual_pct || 0) > 10 ? 'text-rose-400' : ''}">${s.sloan_accrual_pct != null ? s.sloan_accrual_pct + '%' : 'N/A'}</b></div>
+            <div class="flex justify-between"><span class="text-slate-400">Receivables Bloat · 4Y Pos EPS:</span><b class="${s.recv_vs_sales_flag ? 'text-rose-400' : ''}">${s.recv_vs_sales_flag ? 'FLAGGED (>15% vs Sales)' : 'Clean'} · ${s.pos_eps_years ?? '—'}/4 yrs</b></div>
+          </div>
+        </div>
+
+        ${s.vetoes && s.vetoes.length ? `<div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/35 text-rose-300 text-xs"><b>Circuit-Breaker Vetoes Triggered:</b> ${s.vetoes.join(" · ")}</div>` : ''}
+
+        <!-- ATR Risk-Based Position Sizer -->
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold text-white">ATR Risk-Based Position Sizer (Cycle-Capped at ${maxSingleStockPct}%)</span>
+            <button onclick="addActiveFromModal()" class="px-3 py-1 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white">+ Add to My Holdings</button>
+          </div>
+          <div class="grid grid-cols-3 gap-3 text-xs">
+            <label class="text-slate-400">Total Portfolio (₹)
+              <input id="calcCap" type="number" value="500000" oninput="recalcSize()" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+            </label>
+            <label class="text-slate-400">Max Portfolio Risk / Trade (%)
+              <input id="calcRisk" type="number" step="0.25" value="1.5" oninput="recalcSize()" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+            </label>
+            <label class="text-slate-400">2.2x ATR Stop-Loss (%)
+              <input id="calcStop" type="number" step="0.5" value="${s.stop_pct}" oninput="recalcSize()" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-white" />
+            </label>
+          </div>
+          <div id="sizeOutput" class="text-xs text-emerald-300 font-medium"></div>
+        </div>
+
+        <!-- 3-Item Manual Weekend Verification Checklist -->
+        <div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2 text-xs">
+          <div class="font-semibold text-white">Final 60-Second Weekend Manual Verification (What Free APIs Cannot Check)</div>
+          <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" class="accent-emerald-400" /> <b>Housel Survival Check:</b> I will not unconditionally need this cash for personal expenses in the next 6 months.</label>
+          <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" class="accent-emerald-400" /> <b>Graham &amp; Dodd Footnote Check:</b> Verified promoter pledging is low/zero and no auditor resignation on Screener.in.</label>
+          <label class="flex items-center gap-2 text-slate-300"><input type="checkbox" class="accent-emerald-400" /> <b>Marks Exit Commitment:</b> I will honour the hard stop-loss on a weekly close without averaging down blindly.</label>
+        </div>
+
+        <!-- Recent Google News RSS -->
+        <div>
+          <div class="text-xs font-semibold uppercase text-slate-400 mb-2">Recent News RSS (Catalysts vs. Red-Flag Alerts)</div>
+          <div class="space-y-1.5">
+            ${(s.news && s.news.length) ? s.news.map(n => `
+              <a href="${n.link}" target="_blank" class="block p-2.5 rounded-lg bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-xs">
+                <span class="px-1.5 py-0.5 rounded mr-2 text-[10px] font-semibold ${n.tag === 'red_flag' ? 'bg-rose-500/20 text-rose-300' : n.tag === 'catalyst' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-700 text-slate-300'}">${n.tag.toUpperCase()}</span>
+                <span class="text-slate-200">${n.title}</span>
+                <span class="text-slate-500 ml-2">${n.published || ''}</span>
+              </a>
+            `).join("") : '<div class="text-xs text-slate-500">No recent RSS headlines flagged for this stock.</div>'}
+          </div>
+        </div>
+      `;
+      document.getElementById("detailModal").classList.remove("hidden");
+      recalcSize();
+    }
+
+    function recalcSize() {
+      if (!activeStock) return;
+      const cap = parseFloat(document.getElementById("calcCap").value) || 0;
+      const riskPct = parseFloat(document.getElementById("calcRisk").value) || 0;
+      const stopPct = Math.max(2, parseFloat(document.getElementById("calcStop").value) || 10);
+      const maxLoss = cap * (riskPct / 100);
+      const rawAlloc = maxLoss / (stopPct / 100);
+      const cappedAlloc = Math.min(rawAlloc, cap * (maxSingleStockPct / 100));
+      const qty = Math.max(0, Math.floor(cappedAlloc / activeStock.cmp));
+      const actualAlloc = qty * activeStock.cmp;
+      const stopPrice = +(activeStock.cmp * (1 - stopPct / 100)).toFixed(2);
+      const riskRs = Math.round(actualAlloc * (stopPct / 100));
+      document.getElementById("sizeOutput").innerHTML =
+        `Recommended Allocation: <b>₹${Math.round(actualAlloc).toLocaleString("en-IN")}</b> (${qty} shares, ${(cap > 0 ? (actualAlloc / cap * 100).toFixed(1) : 0)}% of portfolio) · Hard Stop Price: <b>₹${stopPrice.toLocaleString("en-IN")}</b> · Max Risk if Stopped: ₹${riskRs.toLocaleString("en-IN")}`;
+      activeStock._calcQty = qty;
+      activeStock._calcStopPrice = stopPrice;
+    }
+
+    function addActiveFromModal() {
+      if (!activeStock) return;
+      const qty = activeStock._calcQty || Math.max(1, Math.floor(50000 / activeStock.cmp));
+      const stopPrice = activeStock._calcStopPrice || activeStock.stop_price || +(activeStock.cmp * 0.91).toFixed(2);
+      holdings = holdings.filter(h => h.symbol !== activeStock.symbol);
+      holdings.push({
+        symbol: activeStock.symbol,
+        buyPrice: activeStock.cmp,
+        qty: qty,
+        buyDate: new Date().toISOString().slice(0, 10),
+        stopPrice: stopPrice
+      });
+      localStorage.setItem("nse_v3_holdings", JSON.stringify(holdings));
+      updateHoldingsBadge();
+      closeModal();
+      switchTab("holdings");
+    }
+
+    function closeModal() {
+      document.getElementById("detailModal").classList.add("hidden");
+    }
+
+    function updateHoldingsBadge() {
+      document.getElementById("holdingsCountBadge").textContent = holdings.length;
+    }
+
+    function renderHoldings() {
+      updateHoldingsBadge();
+      const tbody = document.getElementById("holdingsBody");
+      const summary = document.getElementById("holdingsSummary");
+      const concBanner = document.getElementById("concentrationAlert");
+
+      if (!holdings.length) {
+        concBanner.classList.add("hidden");
+        summary.innerHTML = "";
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-slate-400">No active positions logged yet. Click <b>+ Track</b> on any stock in the Scanner tab or add one above.</td></tr>`;
+        return;
+      }
+
+      let totalInvested = 0, totalCurrent = 0, totalNetAfterTax = 0, exitAlerts = 0;
+      const sectorWeights = {};
+      const now = new Date();
+
+      const rowsHtml = holdings.map((h, idx) => {
+        const live = DATA.stocks.find(x => x.symbol === h.symbol.toUpperCase());
+        const cmp = live ? live.cmp : h.buyPrice;
+        const sector = live ? live.sector_bucket : "Unmapped";
+        const quad = live ? live.sector_quadrant : "Neutral";
+        const score = live ? live.scores.total : null;
+        const rank = live ? live.rank : null;
+        const target = live ? live.target_price : +(h.buyPrice * 1.20).toFixed(2);
+        const vetoes = live ? (live.vetoes || []) : [];
+
+        const invested = h.buyPrice * h.qty;
+        const currentVal = cmp * h.qty;
+        const grossPnl = currentVal - invested;
+        const grossPct = invested > 0 ? (grossPnl / invested) * 100 : 0;
+
+        // Bug-Proof Friction (0.30% of average leg value) & Positive-Only Tax Math
+        const frictionRs = ((invested + currentVal) / 2) * 0.003;
+        const preTaxNet = grossPnl - frictionRs;
+        const daysHeld = Math.max(0, Math.floor((now - new Date(h.buyDate || now)) / 86400000));
+        const isLtcg = daysHeld > 365;
+        const taxRate = isLtcg ? 0.13 : 0.208;
+        const taxRs = preTaxNet > 0 ? preTaxNet * taxRate : 0;
+        const netPnl = preTaxNet - taxRs;
+        const netPct = invested > 0 ? (netPnl / invested) * 100 : 0;
+
+        totalInvested += invested;
+        totalCurrent += currentVal;
+        totalNetAfterTax += netPnl;
+        sectorWeights[sector] = (sectorWeights[sector] || 0) + currentVal;
+
+        // Automated Weekend Hold vs. Exit Decision Signal
+        let signal = "HOLD (In Top-40 Buffer)";
+        let sigClass = "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+        let reason = `Held ${daysHeld}d · ${isLtcg ? '12.5% LTCG eligible' : (366 - daysHeld) + 'd to LTCG'}`;
+
+        const hardVeto = vetoes.find(v => !v.startsWith("Weak Asymmetry"));
+        if (cmp <= h.stopPrice) {
+          signal = "EXIT MONDAY (Stop Breached)";
+          sigClass = "bg-rose-500/25 text-rose-300 border border-rose-500/50";
+          reason = `CMP ₹${cmp} ≤ Stop ₹${h.stopPrice}`;
+          exitAlerts++;
+        } else if (quad === "Lagging" || (score !== null && score < 55) || hardVeto) {
+          signal = "EXIT MONDAY (Rule Trigger)";
+          sigClass = "bg-rose-500/25 text-rose-300 border border-rose-500/50";
+          reason = hardVeto || (quad === "Lagging" ? "Sector rotated to Lagging" : `9-Book Score ${score} < 55`);
+          exitAlerts++;
+        } else if (cmp >= target || grossPct >= 22) {
+          signal = "BOOK PARTIAL / TRAIL STOP";
+          sigClass = "bg-sky-500/25 text-sky-300 border border-sky-500/50";
+          reason = !isLtcg && (366 - daysHeld) <= 45
+            ? `Near LTCG (${366 - daysHeld}d left) — consider trailing stop`
+            : "Target zone reached — trail stop to lock gains";
+        } else if (rank !== null && rank > 40) {
+          signal = "TIGHTEN STOP (Rank > 40)";
+          sigClass = "bg-amber-500/20 text-amber-300 border border-amber-500/40";
+          reason = `Drifted outside Top-40 buffer (#${rank})`;
+        }
+
+        return `
+          <tr class="hover:bg-slate-900/60">
+            <td class="py-3 px-3">
+              <div class="font-bold text-white">${h.symbol} <span class="text-xs font-normal text-slate-400">× ${h.qty}</span></div>
+              <div class="text-[11px] text-slate-400">${sector} · <span class="${quad === 'Lagging' ? 'text-rose-400' : 'text-sky-300'}">${quad}</span></div>
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-xs">
+              <div class="text-slate-300">Buy: ₹${h.buyPrice.toLocaleString("en-IN")}</div>
+              <div class="text-white font-bold">CMP: ₹${cmp.toLocaleString("en-IN")}</div>
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-xs">
+              <div class="text-rose-300">Stop: ₹${h.stopPrice.toLocaleString("en-IN")}</div>
+              <div class="text-emerald-300">Tgt: ₹${Math.round(target).toLocaleString("en-IN")}</div>
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-xs ${grossPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+              <div class="font-bold">${grossPnl >= 0 ? '+' : ''}₹${Math.round(grossPnl).toLocaleString("en-IN")}</div>
+              <div>(${grossPct >= 0 ? '+' : ''}${grossPct.toFixed(1)}%)</div>
+            </td>
+            <td class="py-3 px-3 text-right font-mono text-xs">
+              <div class="font-bold ${netPnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${netPnl >= 0 ? '+' : ''}₹${Math.round(netPnl).toLocaleString("en-IN")} (${netPct >= 0 ? '+' : ''}${netPct.toFixed(1)}%)</div>
+              <div class="text-[10.5px] text-slate-400">${isLtcg ? 'LTCG 13%' : 'STCG 20.8%'}: ₹${Math.round(taxRs).toLocaleString("en-IN")} · Fee: ₹${Math.round(frictionRs)}</div>
+            </td>
+            <td class="py-3 px-3 text-center text-xs">
+              <div class="font-bold text-white">${rank ? '#' + rank : 'Unranked'}</div>
+              <div class="text-slate-400">${score !== null ? score + '/100' : '—'}</div>
+            </td>
+            <td class="py-3 px-3">
+              <span class="inline-block text-[11px] px-2.5 py-0.5 rounded-full font-semibold ${sigClass}">${signal}</span>
+              <div class="text-[11px] text-slate-400 mt-1">${reason}</div>
+            </td>
+            <td class="py-3 px-3 text-right">
+              <button onclick="removeHolding(${idx})" class="text-xs text-slate-500 hover:text-rose-400 px-2 py-1">✕</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.innerHTML = rowsHtml;
+
+      const grossTotal = totalCurrent - totalInvested;
+      summary.innerHTML = `
+        <div class="card p-3.5"><div class="text-xs text-slate-400">Invested Capital</div><div class="text-xl font-bold text-white mt-1">₹${Math.round(totalInvested).toLocaleString("en-IN")}</div></div>
+        <div class="card p-3.5"><div class="text-xs text-slate-400">Current Value</div><div class="text-xl font-bold text-sky-400 mt-1">₹${Math.round(totalCurrent).toLocaleString("en-IN")}</div></div>
+        <div class="card p-3.5"><div class="text-xs text-slate-400">Net P&amp;L (After Tax &amp; 0.3% Fee)</div><div class="text-xl font-bold ${totalNetAfterTax >= 0 ? 'text-emerald-400' : 'text-rose-400'} mt-1">${totalNetAfterTax >= 0 ? '+' : ''}₹${Math.round(totalNetAfterTax).toLocaleString("en-IN")}</div><div class="text-[11px] text-slate-400">Gross: ${grossTotal >= 0 ? '+' : ''}₹${Math.round(grossTotal).toLocaleString("en-IN")}</div></div>
+        <div class="card p-3.5"><div class="text-xs text-slate-400">Monday Exit Alerts</div><div class="text-xl font-bold ${exitAlerts > 0 ? 'text-rose-400' : 'text-emerald-400'} mt-1">${exitAlerts} Position(s)</div></div>
+      `;
+
+      // Morgan Housel >30% Sector Concentration Guardrail (requires >=2 positions to evaluate meaningful concentration)
+      const overWeight = Object.entries(sectorWeights)
+        .map(([sec, val]) => ({ sec, pct: totalCurrent > 0 ? (val / totalCurrent) * 100 : 0 }))
+        .filter(x => x.pct > 30.0 && holdings.length >= 2)
+        .sort((a, b) => b.pct - a.pct);
+
+      if (overWeight.length) {
+        concBanner.classList.remove("hidden");
+        concBanner.innerHTML = `<b>Morgan Housel Sector-Concentration Guardrail:</b> <b>${overWeight.map(o => `${o.sec} (${o.pct.toFixed(1)}%)`).join(", ")}</b> exceeds the 30% single-sector safety threshold. Avoid adding more positions in this sector on Monday to protect room for error against sector-wide regulatory or macro shocks.`;
+      } else {
+        concBanner.classList.add("hidden");
+      }
+    }
+
+    function addHoldingManual() {
+      const sym = document.getElementById("hSym").value.trim().toUpperCase();
+      const buyPrice = parseFloat(document.getElementById("hPrice").value);
+      const qty = parseInt(document.getElementById("hQty").value, 10);
+      const buyDate = document.getElementById("hDate").value || new Date().toISOString().slice(0, 10);
+      const stopPrice = parseFloat(document.getElementById("hStop").value) || +(buyPrice * 0.90).toFixed(2);
+      if (!sym || !buyPrice || !qty) return;
+      holdings.push({ symbol: sym, buyPrice, qty, buyDate, stopPrice });
+      localStorage.setItem("nse_v3_holdings", JSON.stringify(holdings));
+      ["hSym", "hPrice", "hQty", "hStop"].forEach(id => document.getElementById(id).value = "");
+      renderHoldings();
+    }
+
+    function removeHolding(idx) {
+      holdings.splice(idx, 1);
+      localStorage.setItem("nse_v3_holdings", JSON.stringify(holdings));
+      renderHoldings();
+    }
+
+    function resetDemoHoldings() {
+      holdings = JSON.parse(JSON.stringify(DEFAULT_DEMO_HOLDINGS));
+      localStorage.setItem("nse_v3_holdings", JSON.stringify(holdings));
+      renderHoldings();
+    }
+
+    function exportHoldingsJSON() {
+      const blob = new Blob([JSON.stringify({ shortlist, holdings }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "nse_weekend_holdings_backup.json";
+      a.click();
+    }
+
+    function importHoldingsJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (Array.isArray(parsed.holdings)) holdings = parsed.holdings;
+          if (Array.isArray(parsed.shortlist)) shortlist = parsed.shortlist;
+          localStorage.setItem("nse_v3_holdings", JSON.stringify(holdings));
+          localStorage.setItem("nse_v3_shortlist", JSON.stringify(shortlist));
+          document.getElementById("shortlistCount").textContent = shortlist.length;
+          renderHoldings();
+        } catch {
+          alert("Invalid backup JSON file.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function exportShortlistCSV() {
+      const rows = DATA.stocks.filter(s => shortlist.includes(s.symbol));
+      if (!rows.length) { alert("Star at least one stock first to export your Weekend Shortlist."); return; }
+      const headers = ["Rank", "Symbol", "Track", "Sector", "RRG", "CMP", "Target", "EstUpsidePct", "PostSTCGPct", "StopPct", "RewardRisk", "Timeline", "Score", "Verdict"];
+      const csv = [
+        headers.join(","),
+        ...rows.map(s => [s.rank, s.symbol, `"${s.track}"`, `"${s.sector_bucket}"`, s.sector_quadrant, s.cmp, s.target_price, s.est_upside_pct, s.post_stcg_net_pct, s.stop_pct, s.reward_risk, `"${s.timeline_tag}"`, s.scores.total, `"${s.verdict}"`].join(","))
+      ].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = "nse_weekend_shortlist_v3.csv";
+      a.click();
+    }
+
+    async function init() {
+      try {
+        const res = await fetch("./data/rankings.json?t=" + Date.now());
+        if (!res.ok) throw new Error("Fallback to embedded seed");
+        DATA = await res.json();
+      } catch {
+        DATA = SEED_DATA;
+      }
+
+      if ((DATA.updated_at_ist || "").includes("Seed Baseline")) {
+        document.getElementById("seedBanner").classList.remove("hidden");
+      }
+
+      document.getElementById("updatedBadge").textContent = "Last Friday Scan: " + DATA.updated_at_ist;
+      document.getElementById("statTotal").textContent = (DATA.stats.total_nse_scanned || 0).toLocaleString("en-IN");
+      document.getElementById("statLiquidSub").textContent = `Liquid (≥₹1 Cr/day): ${(DATA.stats.liquid_passed || 0).toLocaleString("en-IN")}`;
+      document.getElementById("statDeep").textContent = DATA.stats.deep_analyzed || DATA.stocks.length;
+      document.getElementById("statTracksSub").textContent = `Track A: ${DATA.stats.track_a_momentum || 160} · Track B: ${DATA.stats.track_b_turnaround || 90}`;
+      document.getElementById("statStrong").textContent = DATA.stats.strong_setups || 0;
+      document.getElementById("statTurnarounds").textContent = DATA.stocks.filter(s => (s.track || "").includes("Track B")).length;
+      document.getElementById("shortlistCount").textContent = shortlist.length;
+      updateHoldingsBadge();
+
+      if (DATA.cycle) {
+        const c = DATA.cycle;
+        document.getElementById("cycleSlider").value = c.pendulum_score;
+        onCycleSliderChange(c.pendulum_score);
+        document.getElementById("macroAnchors").textContent =
+          `Nifty P/E: ${c.nifty_pe}x · vs 200-DMA: ${c.nifty_vs_200dma_pct > 0 ? '+' : ''}${c.nifty_vs_200dma_pct}% · 10Y G-Sec: ${c.rf_10y_gsec_pct}%`;
+      }
+
+      const secSel = document.getElementById("sectorFilter");
+      const uniqueSecs = [...new Set((DATA.sectors || []).map(s => s.name).concat(DATA.stocks.map(s => s.sector_bucket)))].sort();
+      uniqueSecs.forEach(sec => {
+        const opt = document.createElement("option");
+        opt.value = sec;
+        opt.textContent = sec;
+        secSel.appendChild(opt);
+      });
+
+      renderRRG(DATA.sectors || []);
+      renderTable();
+
+      ["searchInput", "verdictFilter", "trackFilter", "sectorFilter", "capFilter"].forEach(id =>
+        document.getElementById(id).addEventListener("input", renderTable)
+      );
+    }
+
+    init();
+  </script>
+</body>
+</html>
