@@ -1,0 +1,39 @@
+name: Weekly NSE All-Stock Tactical Scan (v3)
+
+on:
+  schedule:
+    # 12:30 UTC every Friday = 6:00 PM IST Friday (after NSE weekly close)
+    - cron: "30 12 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Full NSE 9-Book v3 Scanner
+        run: python scanner.py
+
+      - name: Commit updated weekend rankings
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/rankings.json
+          git diff --staged --quiet || git commit -m "chore: update weekly NSE v3 rankings $(date -u +'%Y-%m-%d')"
+          git push
